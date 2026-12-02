@@ -268,7 +268,19 @@
             @click="sendMessage"
           />
           <div aria-live="polite" aria-atomic="true">
-            <q-banner v-if="delivery" rounded class="status-banner status-banner-success">
+            <q-banner
+              v-if="partialEmailDelivery"
+              rounded
+              class="status-banner status-banner-danger"
+            >
+              {{
+                $t('messaging.partialEmailDelivery', {
+                  delivered: delivery.delivered_count,
+                  total: delivery.recipient_count,
+                })
+              }}
+            </q-banner>
+            <q-banner v-else-if="delivery" rounded class="status-banner status-banner-success">
               {{
                 $t('messaging.deliveryInfo', {
                   count: delivery.recipient_count,
@@ -337,6 +349,17 @@
           <q-card flat class="history-body">
             <q-card-section>
               <div v-if="item.subject" class="history-subject">{{ item.subject }}</div>
+              <dl v-if="item.method === 'email' && item.email_recipients" class="history-recipients">
+                <dt>{{ $t('messaging.recipientsPreview') }}</dt>
+                <dd>{{ item.email_recipients.to.join(', ') || '—' }}</dd>
+                <template v-if="item.email_recipients.cc.length">
+                  <dt>{{ $t('messaging.cc') }}</dt>
+                  <dd>{{ item.email_recipients.cc.join(', ') }}</dd>
+                </template>
+              </dl>
+              <p v-else-if="item.method === 'email'" class="q-mb-sm">
+                {{ $t('messaging.historyRecipientsUnavailable') }}
+              </p>
               <div class="history-message" v-html="normalizedHistoryHtml(item.message)"></div>
             </q-card-section>
           </q-card>
@@ -455,6 +478,12 @@ export default defineComponent({
         .filter(Boolean)
 
       return recipients.join(', ')
+    },
+    partialEmailDelivery() {
+      return (
+        this.delivery?.method === 'email' &&
+        this.delivery.delivered_count < this.delivery.recipient_count
+      )
     },
     ccHint() {
       return this.form.method === 'sms'
@@ -754,7 +783,7 @@ export default defineComponent({
     },
     prefillFromHistory(item) {
       this.form.method = item.method || 'email'
-      this.form.groupId = item.group_id || null
+      this.form.groupId = this.messaging.groups.find((group) => group.id === item.group_id)?.id ?? null
       this.form.subject = item.subject || ''
       this.form.message = item.message || ''
       this.form.cc = []
@@ -816,7 +845,9 @@ export default defineComponent({
         }
         this.attachments = []
         await this.messaging.loadHistory()
-        Notify.create({ type: 'positive', message: i18n.global.t('messaging.messageSaved') })
+        if (!this.partialEmailDelivery) {
+          Notify.create({ type: 'positive', message: i18n.global.t('messaging.messageSaved') })
+        }
       } catch {
         Notify.create({ type: 'negative', message: i18n.global.t('messaging.messageSaveFailed') })
       }
@@ -826,6 +857,19 @@ export default defineComponent({
 </script>
 
 <style scoped>
+.history-recipients {
+  margin: 0 0 12px;
+}
+
+.history-recipients dt {
+  font-weight: 500;
+}
+
+.history-recipients dd {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+
 /* Keep QFile's invisible input out of the selected-file chip layout. */
 .message-attachments :deep(input.q-field__input[type="file"]) {
   position: absolute;

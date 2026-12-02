@@ -209,6 +209,7 @@ export default {
     messageSaveFailed: 'Sending failed.',
     historyTitle: 'Notification history',
     historySubtitle: 'Sent notifications with sender, time, and content.',
+    historyRecipientsUnavailable: 'Recipient details are unavailable for this email.',
     showMoreHistory: 'Show more',
     noHistory: 'No notifications have been sent yet.',
     prefillFromHistory: 'Send again',
@@ -220,6 +221,7 @@ export default {
     email: 'Email',
     sms: 'SMS',
     deliveryInfo: '{count} recipients in group {group} via {method}.',
+    partialEmailDelivery: 'The mail server accepted the email for {delivered} of {total} recipients.',
     loadError: 'Failed to load data. Try refreshing.',
   },
   reservations: {

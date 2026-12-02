@@ -210,6 +210,7 @@ export default {
     messageSaveFailed: 'Pošiljanje ni uspelo.',
     historyTitle: 'Zgodovina obvestil',
     historySubtitle: 'Poslana obvestila z avtorjem, časom in vsebino.',
+    historyRecipientsUnavailable: 'Seznam prejemnikov za to e-pošto ni na voljo.',
     showMoreHistory: 'Prikaži več',
     noHistory: 'Še ni poslanih obvestil.',
     prefillFromHistory: 'Ponovno uporabi sporočilo',
@@ -221,6 +222,7 @@ export default {
     email: 'E-pošta',
     sms: 'SMS',
     deliveryInfo: '{count} prejemnikov v skupini {group} prek {method}.',
+    partialEmailDelivery: 'Poštni strežnik je sprejel e-pošto za {delivered} od {total} prejemnikov.',
     loadError: 'Napaka pri nalaganju podatkov. Poskusite osvežiti.',
   },
   reservations: {
