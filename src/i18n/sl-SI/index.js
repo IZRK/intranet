@@ -45,6 +45,7 @@ export default {
   app: {
     brand: 'IZRK intranet',
     institute: 'Inštitut za raziskovanje krasa ZRC SAZU',
+    websiteBy: 'Izdelava spletišča',
     logout: 'Odjava',
     menu: 'Meni',
     profile: 'Profil',

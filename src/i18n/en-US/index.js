@@ -45,6 +45,7 @@ export default {
   app: {
     brand: 'IZRK intranet',
     institute: 'Karst Research Institute ZRC SAZU',
+    websiteBy: 'Website by',
     logout: 'Log out',
     menu: 'Menu',
     profile: 'Profile',

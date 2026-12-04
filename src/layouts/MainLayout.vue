@@ -59,6 +59,10 @@
 
     <q-page-container class="page-container">
       <router-view />
+      <p class="site-credit">
+        {{ $t('app.websiteBy') }}
+        <a href="https://kafol.net/" target="_blank" rel="noopener">Kafol.NET</a>
+      </p>
     </q-page-container>
   </q-layout>
 </template>
