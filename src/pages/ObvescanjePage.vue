@@ -181,8 +181,8 @@
               <q-input
                 v-if="isDirectSms"
                 v-model="form.phoneNumber"
-                type="tel"
-                autocomplete="tel"
+                type="textarea"
+                autogrow
                 outlined
                 :label="$t('messaging.smsPhoneNumber')"
                 :hint="$t('messaging.smsPhoneHint')"
@@ -287,7 +287,20 @@
           />
           <div aria-live="polite" aria-atomic="true">
             <q-banner
-              v-if="partialEmailDelivery"
+              v-if="failedSmsRecipients.length"
+              rounded
+              class="status-banner status-banner-danger"
+            >
+              {{
+                $t('messaging.partialDirectSmsDelivery', {
+                  accepted: delivery.delivered_count,
+                  total: delivery.recipient_count,
+                  phones: failedSmsRecipients.join(', '),
+                })
+              }}
+            </q-banner>
+            <q-banner
+              v-else-if="partialEmailDelivery"
               rounded
               class="status-banner status-banner-danger"
             >
@@ -301,7 +314,7 @@
             <q-banner v-else-if="delivery" rounded class="status-banner status-banner-success">
               {{
                 delivery.method === 'sms' && delivery.group === null
-                  ? $t('messaging.directSmsSent', { phone: delivery.recipients[0] })
+                  ? $t('messaging.directSmsSent', { phones: delivery.recipients.join(', ') })
                   : $t('messaging.deliveryInfo', {
                       count: delivery.recipient_count,
                       group: delivery.group,
@@ -404,6 +417,10 @@ function normalizeHistoryHtml(html) {
   return String(html || '').replace(/&(nbsp|#160|#xA0);/gi, ' ')
 }
 
+function directSmsHistoryNumbers(item) {
+  return item.direct_phone_numbers || (item.direct_phone_number ? [item.direct_phone_number] : [])
+}
+
 function normalizeCcUser(user) {
   const id = Number(user.id)
   const name = String(user.name || '').trim()
@@ -489,7 +506,7 @@ export default defineComponent({
     visibleHistory() {
       return this.auth.isAdmin
         ? this.messaging.history
-        : this.messaging.history.filter((item) => !item.direct_phone_number)
+        : this.messaging.history.filter((item) => !directSmsHistoryNumbers(item).length)
     },
     methodOptions() {
       return [
@@ -522,6 +539,9 @@ export default defineComponent({
         this.delivery?.method === 'email' &&
         this.delivery.delivered_count < this.delivery.recipient_count
       )
+    },
+    failedSmsRecipients() {
+      return this.delivery?.failed_recipients || []
     },
     ccHint() {
       return this.form.method === 'sms'
@@ -775,7 +795,7 @@ export default defineComponent({
     historyMeta(item) {
       return [
         item.sender_name || this.$t('messaging.unknownSender'),
-        item.direct_phone_number || item.group_name || this.$t('messaging.unknownGroup'),
+        directSmsHistoryNumbers(item).join(', ') || item.group_name || this.$t('messaging.unknownGroup'),
         this.formatDate(item.created_at),
       ].join(' · ')
     },
@@ -822,10 +842,11 @@ export default defineComponent({
     },
     prefillFromHistory(item) {
       this.delivery = null
+      const numbers = directSmsHistoryNumbers(item)
       this.form.method = item.method || 'email'
       this.form.groupId = this.messaging.groups.find((group) => group.id === item.group_id)?.id ?? null
-      this.form.directSms = Boolean(item.direct_phone_number)
-      this.form.phoneNumber = item.direct_phone_number || ''
+      this.form.directSms = numbers.length > 0
+      this.form.phoneNumber = numbers.join(', ')
       this.form.subject = item.subject || ''
       this.form.message = item.message || ''
       this.form.cc = []
@@ -895,9 +916,9 @@ export default defineComponent({
           method,
           groupId: null,
           directSms,
-          phoneNumber: '',
+          phoneNumber: this.failedSmsRecipients.join(', '),
           subject: '',
-          message: '',
+          message: this.failedSmsRecipients.length ? message : '',
           cc: [],
         }
         this.attachments = []
