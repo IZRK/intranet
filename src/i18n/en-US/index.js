@@ -180,6 +180,7 @@ export default {
     editList: 'Edit list',
     deleteList: 'Delete list',
     deleteListConfirm: 'Delete the list "{name}"?',
+    delete: 'Delete',
     cancel: 'Cancel',
     createListSuccess: 'List created.',
     createListFailed: 'List creation failed.',

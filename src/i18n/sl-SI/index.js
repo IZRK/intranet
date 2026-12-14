@@ -181,6 +181,7 @@ export default {
     editList: 'Uredi listo',
     deleteList: 'Izbriši listo',
     deleteListConfirm: 'Ali želite izbrisati listo "{name}"?',
+    delete: 'Izbriši',
     cancel: 'Prekliči',
     createListSuccess: 'Lista je bila ustvarjena.',
     createListFailed: 'Ustvarjanje liste ni uspelo.',

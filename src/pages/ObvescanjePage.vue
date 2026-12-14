@@ -85,7 +85,7 @@
                       icon="delete"
                       color="negative"
                       :aria-label="$t('messaging.deleteList')"
-                      @click="deleteGroup(group)"
+                      @click="confirmDeleteGroup(group)"
                     >
                       <q-tooltip>{{ $t('messaging.deleteList') }}</q-tooltip>
                     </q-btn>
@@ -390,7 +390,7 @@
                   :title="$t('messaging.deleteHistoryEntry')"
                   :loading="deletingHistoryId === item.id"
                   :disable="!canDeleteHistory"
-                  @click.stop="deleteHistoryEntry(item)"
+                  @click.stop="confirmDeleteHistoryEntry(item)"
                 />
               </div>
             </q-item-section>
@@ -418,6 +418,30 @@
         </q-expansion-item>
       </q-list>
     </q-card>
+    <q-dialog
+      :model-value="Boolean(deleteConfirmation)"
+      aria-labelledby="messaging-delete-title"
+      @update:model-value="!$event && (deleteConfirmation = null)"
+    >
+      <q-card>
+        <q-card-section id="messaging-delete-title" class="panel-title">
+          {{ deleteConfirmation?.title }}
+        </q-card-section>
+        <q-card-section>
+          {{ deleteConfirmation?.message }}
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn flat no-caps :label="$t('messaging.cancel')" autofocus v-close-popup />
+          <q-btn
+            unelevated
+            no-caps
+            color="negative"
+            :label="$t('messaging.delete')"
+            @click="confirmDeletion"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </q-page>
 </template>
 
@@ -482,6 +506,7 @@ export default defineComponent({
       messaging: useMessagingStore(),
       delivery: null,
       sending: false,
+      deleteConfirmation: null,
       deletingHistoryId: null,
       attachments: [],
       showGroupsPanel: false,
@@ -785,11 +810,20 @@ export default defineComponent({
         })
       }
     },
-    async deleteGroup(group) {
-      if (!window.confirm(i18n.global.t('messaging.deleteListConfirm', { name: group.name }))) {
-        return
+    confirmDeleteGroup(group) {
+      this.deleteConfirmation = {
+        title: this.$t('messaging.deleteList'),
+        message: this.$t('messaging.deleteListConfirm', { name: group.name }),
+        action: () => this.deleteGroup(group),
       }
+    },
+    confirmDeletion() {
+      const confirmation = this.deleteConfirmation
+      this.deleteConfirmation = null
+      return confirmation?.action()
+    },
 
+    async deleteGroup(group) {
       try {
         await this.messaging.deleteGroup(group.id)
         if (this.editingGroupId === group.id) {
@@ -864,8 +898,15 @@ export default defineComponent({
         append: true,
       })
     },
+    confirmDeleteHistoryEntry(item) {
+      this.deleteConfirmation = {
+        title: this.$t('messaging.deleteHistoryEntry'),
+        message: this.$t('messaging.deleteHistoryConfirm'),
+        action: () => this.deleteHistoryEntry(item),
+      }
+    },
     async deleteHistoryEntry(item) {
-      if (!this.canDeleteHistory || !window.confirm(this.$t('messaging.deleteHistoryConfirm'))) {
+      if (!this.canDeleteHistory) {
         return
       }
 
