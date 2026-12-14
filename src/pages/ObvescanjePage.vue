@@ -340,6 +340,7 @@
           color="primary"
           :label="$t('messaging.showMoreHistory')"
           :loading="messaging.historyLoading"
+          :disable="deletingHistoryId !== null"
           @click="loadMoreHistory"
         />
       </q-card-section>
@@ -367,16 +368,31 @@
               </q-item-label>
             </q-item-section>
             <q-item-section side top>
-              <q-btn
-                flat
-                round
-                dense
-                icon="history"
-                color="primary"
-                :aria-label="$t('messaging.prefillFromHistory')"
-                :title="$t('messaging.prefillFromHistory')"
-                @click.stop="prefillFromHistory(item)"
-              />
+              <div class="history-item-actions">
+                <q-btn
+                  flat
+                  round
+                  dense
+                  icon="history"
+                  color="primary"
+                  :aria-label="$t('messaging.prefillFromHistory')"
+                  :title="$t('messaging.prefillFromHistory')"
+                  @click.stop="prefillFromHistory(item)"
+                />
+                <q-btn
+                  v-if="auth.isAuthenticated && auth.isAdmin"
+                  flat
+                  round
+                  dense
+                  icon="delete"
+                  color="negative"
+                  :aria-label="$t('messaging.deleteHistoryEntry')"
+                  :title="$t('messaging.deleteHistoryEntry')"
+                  :loading="deletingHistoryId === item.id"
+                  :disable="!canDeleteHistory"
+                  @click.stop="deleteHistoryEntry(item)"
+                />
+              </div>
             </q-item-section>
           </template>
           <q-card flat class="history-body">
@@ -466,6 +482,7 @@ export default defineComponent({
       messaging: useMessagingStore(),
       delivery: null,
       sending: false,
+      deletingHistoryId: null,
       attachments: [],
       showGroupsPanel: false,
       showGroupEditor: false,
@@ -501,7 +518,13 @@ export default defineComponent({
     },
     canSend() {
       return this.auth.isAuthenticated &&
+        this.deletingHistoryId === null &&
         (!this.isDirectSms || Boolean(this.form.phoneNumber.trim() && this.form.message.trim()))
+    },
+    canDeleteHistory() {
+      return this.auth.isAuthenticated && this.auth.isAdmin &&
+        this.deletingHistoryId === null && !this.sending &&
+        !this.messaging.historyLoading
     },
     visibleHistory() {
       return this.auth.isAdmin
@@ -580,6 +603,7 @@ export default defineComponent({
         this.auth.isAuthenticated &&
         !this.showGroupEditor &&
         !this.sending &&
+        this.deletingHistoryId === null &&
         !this.autoRefreshPending &&
         !this.messaging.loading &&
         !this.messaging.historyLoading
@@ -840,6 +864,21 @@ export default defineComponent({
         append: true,
       })
     },
+    async deleteHistoryEntry(item) {
+      if (!this.canDeleteHistory || !window.confirm(this.$t('messaging.deleteHistoryConfirm'))) {
+        return
+      }
+
+      this.deletingHistoryId = item.id
+      try {
+        await this.messaging.deleteHistoryEntry(item.id)
+        Notify.create({ type: 'positive', message: this.$t('messaging.deleteHistorySuccess') })
+      } catch {
+        Notify.create({ type: 'negative', message: this.$t('messaging.deleteHistoryFailed') })
+      } finally {
+        this.deletingHistoryId = null
+      }
+    },
     prefillFromHistory(item) {
       this.delivery = null
       const numbers = directSmsHistoryNumbers(item)
@@ -1038,7 +1077,8 @@ export default defineComponent({
   border: 1px solid color-mix(in srgb, var(--app-border) 86%, transparent);
 }
 
-.group-item-actions {
+.group-item-actions,
+.history-item-actions {
   display: flex;
   align-items: center;
   flex-wrap: nowrap;

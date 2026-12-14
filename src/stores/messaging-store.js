@@ -64,6 +64,14 @@ export const useMessagingStore = defineStore('messaging', {
       }
     },
 
+    async deleteHistoryEntry(id) {
+      await api.post('messaging/delete_history', { id })
+      const history = this.history.filter((item) => item.id !== id)
+      this.historyTotal = Math.max(0, this.historyTotal - (this.history.length - history.length))
+      this.history = history
+      this.historyHasMore = history.length < this.historyTotal
+    },
+
     async send(payload) {
       const { attachments = [], ...message } = payload
       let body = message
