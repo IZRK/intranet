@@ -173,7 +173,22 @@
               />
             </q-tabs>
             <div class="method-panel">
+              <q-toggle
+                v-if="form.method === 'sms' && auth.isAuthenticated && auth.isAdmin"
+                v-model="form.directSms"
+                :label="$t('messaging.directSms')"
+              />
+              <q-input
+                v-if="isDirectSms"
+                v-model="form.phoneNumber"
+                type="tel"
+                autocomplete="tel"
+                outlined
+                :label="$t('messaging.smsPhoneNumber')"
+                :hint="$t('messaging.smsPhoneHint')"
+              />
               <q-select
+                v-else
                 v-model="form.groupId"
                 outlined
                 emit-value
@@ -184,6 +199,7 @@
                 :options="messaging.groups"
               />
               <q-input
+                v-if="!isDirectSms"
                 :model-value="selectedRecipientsText"
                 dense
                 outlined
@@ -194,6 +210,7 @@
                 @click="copyRecipients"
               />
               <q-select
+                v-if="!isDirectSms"
                 v-model="form.cc"
                 outlined
                 multiple
@@ -264,7 +281,8 @@
             unelevated
             color="primary"
             :label="$t('messaging.saveMessage')"
-            :disable="!auth.isAuthenticated"
+            :disable="!canSend"
+            :loading="sending"
             @click="sendMessage"
           />
           <div aria-live="polite" aria-atomic="true">
@@ -282,11 +300,13 @@
             </q-banner>
             <q-banner v-else-if="delivery" rounded class="status-banner status-banner-success">
               {{
-                $t('messaging.deliveryInfo', {
-                  count: delivery.recipient_count,
-                  group: delivery.group,
-                  method: delivery.method,
-                })
+                delivery.method === 'sms' && delivery.group === null
+                  ? $t('messaging.directSmsSent', { phone: delivery.recipients[0] })
+                  : $t('messaging.deliveryInfo', {
+                      count: delivery.recipient_count,
+                      group: delivery.group,
+                      method: delivery.method,
+                    })
               }}
             </q-banner>
           </div>
@@ -310,14 +330,14 @@
           @click="loadMoreHistory"
         />
       </q-card-section>
-      <q-card-section v-if="!messaging.history.length && !messaging.historyLoading">
+      <q-card-section v-if="!visibleHistory.length && !messaging.historyLoading">
         <q-banner rounded class="banner-info">
           {{ $t('messaging.noHistory') }}
         </q-banner>
       </q-card-section>
       <q-list v-else separator class="history-list">
         <q-expansion-item
-          v-for="item in messaging.history"
+          v-for="item in visibleHistory"
           :key="item.id"
           class="history-item"
           expand-separator
@@ -327,7 +347,7 @@
           <template #header>
             <q-item-section>
               <q-item-label class="history-snippet">{{
-                messageSnippet(item.message)
+                messageSnippet(item)
               }}</q-item-label>
               <q-item-label caption>
                 {{ historyMeta(item) }}
@@ -360,7 +380,10 @@
               <p v-else-if="item.method === 'email'" class="q-mb-sm">
                 {{ $t('messaging.historyRecipientsUnavailable') }}
               </p>
-              <div class="history-message" v-html="normalizedHistoryHtml(item.message)"></div>
+              <div v-if="item.method === 'sms'" class="history-message history-sms">
+                {{ item.message }}
+              </div>
+              <div v-else class="history-message" v-html="normalizedHistoryHtml(item.message)"></div>
             </q-card-section>
           </q-card>
         </q-expansion-item>
@@ -425,6 +448,7 @@ export default defineComponent({
       auth: useAuthStore(),
       messaging: useMessagingStore(),
       delivery: null,
+      sending: false,
       attachments: [],
       showGroupsPanel: false,
       showGroupEditor: false,
@@ -437,6 +461,8 @@ export default defineComponent({
       form: {
         method: 'email',
         groupId: null,
+        directSms: false,
+        phoneNumber: '',
         subject: '',
         message: '',
         cc: [],
@@ -453,6 +479,18 @@ export default defineComponent({
     }
   },
   computed: {
+    isDirectSms() {
+      return this.form.method === 'sms' && this.auth.isAdmin && this.form.directSms
+    },
+    canSend() {
+      return this.auth.isAuthenticated &&
+        (!this.isDirectSms || Boolean(this.form.phoneNumber.trim() && this.form.message.trim()))
+    },
+    visibleHistory() {
+      return this.auth.isAdmin
+        ? this.messaging.history
+        : this.messaging.history.filter((item) => !item.direct_phone_number)
+    },
     methodOptions() {
       return [
         { label: i18n.global.t('messaging.email'), value: 'email' },
@@ -521,6 +559,7 @@ export default defineComponent({
       return (
         this.auth.isAuthenticated &&
         !this.showGroupEditor &&
+        !this.sending &&
         !this.autoRefreshPending &&
         !this.messaging.loading &&
         !this.messaging.historyLoading
@@ -736,7 +775,7 @@ export default defineComponent({
     historyMeta(item) {
       return [
         item.sender_name || this.$t('messaging.unknownSender'),
-        item.group_name || this.$t('messaging.unknownGroup'),
+        item.direct_phone_number || item.group_name || this.$t('messaging.unknownGroup'),
         this.formatDate(item.created_at),
       ].join(' · ')
     },
@@ -750,11 +789,11 @@ export default defineComponent({
         timeStyle: 'short',
       }).format(new Date(value.replace(' ', 'T')))
     },
-    messageSnippet(html) {
-      const plain = normalizeHistoryHtml(html)
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim()
+    messageSnippet(item) {
+      const text = item.method === 'sms'
+        ? (item.message || '')
+        : normalizeHistoryHtml(item.message).replace(/<[^>]+>/g, ' ')
+      const plain = text.replace(/\s+/g, ' ').trim()
 
       if (plain.length <= 120) {
         return plain || this.$t('messaging.emptyHistoryBody')
@@ -782,8 +821,11 @@ export default defineComponent({
       })
     },
     prefillFromHistory(item) {
+      this.delivery = null
       this.form.method = item.method || 'email'
       this.form.groupId = this.messaging.groups.find((group) => group.id === item.group_id)?.id ?? null
+      this.form.directSms = Boolean(item.direct_phone_number)
+      this.form.phoneNumber = item.direct_phone_number || ''
       this.form.subject = item.subject || ''
       this.form.message = item.message || ''
       this.form.cc = []
@@ -817,15 +859,27 @@ export default defineComponent({
       Notify.create({ type: 'negative', message: i18n.global.t('messaging.attachmentsHint') })
     },
     async sendMessage() {
+      if (this.sending || !this.canSend) {
+        return
+      }
+
+      this.sending = true
+      this.delivery = null
+      const { method, message } = this.form
+      const directSms = this.isDirectSms
       try {
-        const { delivery } = await this.messaging.send({
-          attachments: this.form.method === 'email' ? this.attachments || [] : [],
-          method: this.form.method,
+        const payload = directSms ? {
+          method,
+          message,
+          phone_number: this.form.phoneNumber,
+        } : {
+          attachments: method === 'email' ? this.attachments || [] : [],
+          method,
           group_id: this.form.groupId,
           subject: this.form.subject,
-          message: this.form.message,
+          message,
           cc: (this.form.cc || []).map((item) => {
-            const isSms = this.form.method === 'sms'
+            const isSms = method === 'sms'
             const phoneNumber = item?.mobile_number || item?.phone_number || null
 
             return {
@@ -834,22 +888,37 @@ export default defineComponent({
               phone_number: isSms ? phoneNumber : null,
             }
           }),
-        })
+        }
+        const { delivery } = await this.messaging.send(payload)
         this.delivery = delivery
         this.form = {
-          method: this.form.method,
+          method,
           groupId: null,
+          directSms,
+          phoneNumber: '',
           subject: '',
           message: '',
           cc: [],
         }
         this.attachments = []
-        await this.messaging.loadHistory()
-        if (!this.partialEmailDelivery) {
+        if (!directSms && !this.partialEmailDelivery) {
           Notify.create({ type: 'positive', message: i18n.global.t('messaging.messageSaved') })
         }
-      } catch {
-        Notify.create({ type: 'negative', message: i18n.global.t('messaging.messageSaveFailed') })
+      } catch (error) {
+        const translation = error.response?.data?.error?.code === 'invalid_sms_phone'
+          ? 'messaging.invalidSmsPhone'
+          : 'messaging.messageSaveFailed'
+        Notify.create({ type: 'negative', message: this.$t(translation) })
+      } finally {
+        this.sending = false
+      }
+
+      if (this.delivery) {
+        try {
+          await this.messaging.loadHistory()
+        } catch {
+          Notify.create({ type: 'negative', message: this.$t('messaging.loadError') })
+        }
       }
     },
   },
@@ -857,6 +926,11 @@ export default defineComponent({
 </script>
 
 <style scoped>
+.history-sms {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .history-recipients {
   margin: 0 0 12px;
 }
